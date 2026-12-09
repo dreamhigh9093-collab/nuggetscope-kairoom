@@ -1,7 +1,9 @@
 # NuggetScope v5 "Kai's Room" cloud render. No laptop needed.
 # 08:20 IST the cloud morning task writes nuggetscope_job_<date>.json to Drive.
-# This workflow pulls it, renders it (Blender EEVEE on CPU, voice, lip sync, captions, sound) and puts
-# nuggetscope_v5_<date>.mp4 + _sheet.jpg + .status.json back in the same Drive folder.
+# prep: pulls it, makes voice, lip sync and cards, splits the frames into 16 chunks.
+# render: 16 machines render one chunk each at the same time (Blender EEVEE on CPU, ~55 s a frame, ~30 min).
+# finish: joins the frames, adds captions and sound, encodes under 3 MB and puts
+#         nuggetscope_v5_<date>.mp4 + _sheet.jpg + .status.json back in the Drive folder.
 # 18:43 IST the cloud evening task publishes it (or makes the v4 backup video if nothing is rendered).
 name: Render Kai's Room
 
@@ -12,40 +14,43 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'Test only: a job file in this repo (e.g. examples/sample_job_hum.json). Empty = today''s Drive job.'
+        description: 'Test only: a job file in this repo (e.g. examples/sample_job_hum.json). Empty = newest unrendered Drive job.'
         default: ''
-      frames:
-        description: 'all, a-b, or a,b,c (stills)'
-        default: 'all'
-      res:
-        description: 'resolution scale (1.0 = 1080x1920)'
-        default: '1.0'
+      chunks:
+        description: 'how many machines render in parallel'
+        default: '16'
 
 concurrency:
   group: render
   cancel-in-progress: false
 
+env:
+  TZ: Asia/Kolkata
+  NS_HOST: github
+  PYTHONUTF8: '1'
+  BLENDER: /home/runner/blender/blender-5.3.0-linux-x64/blender
+  BLENDER_ARGS: --gpu-backend opengl
+  RHUBARB: /home/runner/rhubarb/Rhubarb-Lip-Sync-1.14.0-Linux/rhubarb
+  TOOLS_KEY: tools-blender530-rhubarb1140-kokoro10
+
 jobs:
-  render:
+  prep:
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 30
+    outputs:
+      run: ${{ steps.go.outputs.run }}
+      job: ${{ steps.go.outputs.job }}
+      local: ${{ steps.go.outputs.local }}
+      chunks: ${{ steps.prep.outputs.chunks }}
+      workdir: ${{ steps.prep.outputs.workdir }}
     env:
-      TZ: Asia/Kolkata
-      NS_HOST: github
       NS_JOBS: ${{ github.workspace }}/jobs
-      PYTHONUTF8: '1'
-      BLENDER: /home/runner/blender/blender-5.3.0-linux-x64/blender
-      BLENDER_ARGS: --gpu-backend opengl
-      RHUBARB: /home/runner/rhubarb/Rhubarb-Lip-Sync-1.14.0-Linux/rhubarb
-      LP_NUM_THREADS: '4'
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+        with: { python-version: '3.12' }
 
-      - name: Look for today's job on Drive
+      - name: Look for a job on Drive
         id: pick
         if: inputs.job == ''
         env:
@@ -56,66 +61,142 @@ jobs:
       - name: Decide
         id: go
         run: |
-          if [ -n "${{ inputs.job }}" ] || [ -n "${{ steps.pick.outputs.job }}" ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; else echo "Nothing to render."; fi
+          if [ -n "${{ inputs.job }}" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"; echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT"; echo "local=--local" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ steps.pick.outputs.job }}" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"; echo "job=${{ steps.pick.outputs.job }}" >> "$GITHUB_OUTPUT"
+          else echo "Nothing to render."; fi
 
-      - name: System packages
+      - name: Tools cache
         if: steps.go.outputs.run == 'yes'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 \
-            libxi6 libxkbcommon0 libxxf86vm1 libxfixes3 libxrender1 libsm6 libxkbcommon-x11-0 libwayland-client0 libdecor-0-0 > /dev/null
-
-      - name: Cache Blender, voice model, Rhubarb
-        if: steps.go.outputs.run == 'yes'
-        uses: actions/cache@v4
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/blender
             ~/rhubarb
             ~/.faceless-shorts
-          key: tools-blender530-rhubarb1140-kokoro10
+          key: ${{ env.TOOLS_KEY }}
 
       - name: Tools
         if: steps.go.outputs.run == 'yes'
         run: |
-          if [ ! -x "$BLENDER" ]; then
-            mkdir -p ~/blender && curl -sSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C ~/blender
-          fi
+          sudo apt-get install -y -qq fonts-noto-color-emoji > /dev/null
+          if [ ! -x "$BLENDER" ]; then mkdir -p ~/blender && curl -sSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C ~/blender; fi
           if [ ! -x "$RHUBARB" ]; then
             curl -sSL -o /tmp/rh.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip
             mkdir -p ~/rhubarb && unzip -q /tmp/rh.zip -d ~/rhubarb && chmod +x "$RHUBARB"
           fi
           pip install -q kokoro-onnx numpy scipy pillow
           python tools/voice.py --download
-          "$BLENDER" --version | head -1
 
-      - name: Render
+      - name: Save tools cache
+        if: steps.go.outputs.run == 'yes' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/blender
+            ~/rhubarb
+            ~/.faceless-shorts
+          key: ${{ env.TOOLS_KEY }}
+
+      - name: Voice, lip sync, cards
         if: steps.go.outputs.run == 'yes'
+        id: prep
         env:
           GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
           NS_FOLDER_ID: ${{ secrets.NS_FOLDER_ID }}
-          NS_PUSH: ${{ inputs.job == '' && '1' || '' }}
+          NS_PUSH: ${{ steps.go.outputs.local == '' && '1' || '' }}
           NS_RETRY_ON_FAIL: '1'
-        run: |
-          JOB="${{ inputs.job }}"
-          if [ -n "$JOB" ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24" python run_job.py --job "$JOB" --frames "${{ inputs.frames }}" --res "${{ inputs.res }}" --local
-            ST=$(ls work/*/status.json | head -1)
-          else
-            JOB="${{ steps.pick.outputs.job }}"
-            xvfb-run -a -s "-screen 0 1280x1024x24" python run_job.py --job "$JOB" --frames "${{ inputs.frames || 'all' }}" --res "${{ inputs.res || '1.0' }}"
-            ST="${JOB%.json}.status.json"
-          fi
-          cat "$ST"
-          if grep -q '"state": "failed"' "$ST"; then tail -80 work/*/run.log; exit 1; fi
+        run: python run_job.py --stage prep --job "${{ steps.go.outputs.job }}" --chunks "${{ inputs.chunks || '16' }}" ${{ steps.go.outputs.local }}
 
-      - name: Keep the result for 7 days
-        if: always() && steps.go.outputs.run == 'yes'
+      - name: Hand over to the render machines
+        if: steps.go.outputs.run == 'yes'
         uses: actions/upload-artifact@v4
         with:
-          name: render-${{ github.run_id }}
+          name: prep
+          retention-days: 2
+          include-hidden-files: true
+          path: |
+            work/
+            jobs/
+
+  render:
+    needs: prep
+    if: needs.prep.outputs.run == 'yes' && needs.prep.outputs.chunks != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        frames: ${{ fromJson(needs.prep.outputs.chunks) }}
+    env:
+      NS_JOBS: ${{ github.workspace }}/jobs
+      LP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: prep, path: . }
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/blender
+          key: ${{ env.TOOLS_KEY }}
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libxi6 libxkbcommon0 libxxf86vm1 \
+            libxfixes3 libxrender1 libsm6 libxkbcommon-x11-0 libwayland-client0 libdecor-0-0 > /dev/null
+          if [ ! -x "$BLENDER" ]; then mkdir -p ~/blender && curl -sSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C ~/blender; fi
+      - name: Render frames ${{ matrix.frames }}
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" python run_job.py --stage render --job "${{ needs.prep.outputs.job }}" --frames "${{ matrix.frames }}" ${{ needs.prep.outputs.local }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-${{ matrix.frames }}
+          retention-days: 2
+          path: |
+            ${{ needs.prep.outputs.workdir }}/frames/
+            ${{ needs.prep.outputs.workdir }}/data/prop_cues.json
+            ${{ needs.prep.outputs.workdir }}/render_*.log
+
+  finish:
+    needs: [prep, render]
+    if: always() && needs.prep.outputs.run == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NS_JOBS: ${{ github.workspace }}/jobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: prep, path: . }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'frames-*', path: '${{ needs.prep.outputs.workdir }}', merge-multiple: true }
+      - name: Packages
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q numpy scipy pillow
+      - name: Captions, sound, encode, upload
+        env:
+          GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
+          NS_FOLDER_ID: ${{ secrets.NS_FOLDER_ID }}
+          NS_PUSH: ${{ needs.prep.outputs.local == '' && '1' || '' }}
+          NS_RETRY_ON_FAIL: '1'
+        run: |
+          ls work/*/frames | wc -l
+          python run_job.py --stage finish --job "${{ needs.prep.outputs.job }}" ${{ needs.prep.outputs.local }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result
           retention-days: 7
           path: |
             work/*/run.log
+            work/*/render_*.log
             work/*/renders/final.mp4
-            work/*/review/*.jpg
+            work/*/review/sheet.jpg
+            work/*/status.json
