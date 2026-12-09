@@ -81,7 +81,7 @@ jobs:
       - name: Tools
         if: steps.go.outputs.run == 'yes'
         run: |
-          sudo apt-get install -y -qq fonts-noto-color-emoji > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji > /dev/null
           if [ ! -x "$BLENDER" ]; then mkdir -p ~/blender && curl -sSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C ~/blender; fi
           if [ ! -x "$RHUBARB" ]; then
             curl -sSL -o /tmp/rh.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip
