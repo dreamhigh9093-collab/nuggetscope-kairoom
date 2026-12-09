@@ -1,0 +1,40 @@
+{
+ "job_id": "test-hum",
+ "format": "kairoom-v1",
+ "title": "You Can't Hum With Your Nose Shut",
+ "description": "Did it work? Tell me in the comments 👇\nYou just tried it, didn't you?\n\n#Shorts #science #funfacts #tryitnow #humanbody",
+ "tags": "hum,holding your nose,try it now,human body facts,science shorts,Kai's Room,NuggetScope",
+ "ig_caption": "Did it work? 👇\n\nYou can't hum while holding your nose: with your mouth closed the air has nowhere to go, so the sound stops.\n\n#science #funfacts #tryitnow #reels",
+ "comment_question": "Did it work?",
+ "hook_tag": "HUM WITH YOUR|NOSE SHUT?",
+ "family": "Try It Now",
+ "sources": [
+  "TEST JOB (engine test only, not for upload): humming with lips closed needs air to leave through the nose",
+  "TEST JOB: with nose and mouth shut, air pressure builds above the vocal folds and the sound stops"
+ ],
+ "lines": [
+  {"text": "You can't hum while holding your nose.", "caps": "YOU CAN'T *HUM | WHILE HOLDING | YOUR *NOSE",
+   "shot": {"tod": "morning", "cam": "wide", "spot": "left",
+            "acts": [{"pose": "idle", "emo": "happy"}, {"at": "w:hum", "pose": "think", "emo": "curious"}, {"at": "w:nose", "pose": "present", "emo": "smug", "look": "prop"}],
+            "props": [{"type": "icon", "emoji": "👃", "at": "w:nose"}]}},
+  {"text": "When you hum, your mouth is closed, so air escapes through your nose.", "caps": "WHEN YOU HUM | YOUR MOUTH | IS *CLOSED | SO *AIR ESCAPES | THROUGH YOUR NOSE",
+   "shot": {"tod": "day", "cam": "wide", "spot": "left",
+            "acts": [{"pose": "present", "emo": "curious", "look": "prop"}, {"at": "w:air", "pose": "pointup", "emo": "excited"}],
+            "props": [{"type": "card", "emoji": "👃", "text": "AIR OUT", "color": "teal", "at": "w:mouth", "slot": "mid"},
+                      {"type": "arrow", "dir": "up", "color": "teal", "at": "w:air", "slot": "high"}]}},
+  {"text": "Pinch it, and the air has nowhere to go.", "caps": "*PINCH IT | AND THE AIR | HAS *NOWHERE | TO GO",
+   "shot": {"tod": "day", "cam": "close", "spot": "center",
+            "acts": [{"pose": "cringe", "emo": "worried"}, {"at": "w:nowhere", "pose": "shrug", "emo": "shocked"}],
+            "fx": [{"type": "question", "at": "w:nowhere"}]}},
+  {"text": "Your throat fills up, and the sound just stops.", "caps": "YOUR THROAT | *FILLS UP | AND THE SOUND | JUST *STOPS",
+   "shot": {"tod": "night", "cam": "wide", "spot": "right",
+            "acts": [{"pose": "idle", "emo": "worried"}, {"at": "w:stops", "pose": "facepalm", "emo": "deadpan"}],
+            "props": [{"type": "card", "emoji": "🔇", "text": "STOP", "color": "red", "at": "w:stops"}]},
+   "sfx": [{"at": "w:stops", "type": "bonk", "gain": 0.5}]},
+  {"text": "So yes, everyone watching just tried it.", "caps": "SO YES | *EVERYONE WATCHING | JUST *TRIED IT", "beat": true, "speed": 1.1,
+   "shot": {"tod": "morning", "cam": "medium", "spot": "center", "punch": "w:tried",
+            "acts": [{"pose": "hips", "emo": "smug"}, {"at": "w:tried", "pose": "pointup", "emo": "smug"}],
+            "fx": [{"type": "sparkle", "at": "w:tried"}]}},
+  {"text": "Which means", "caps": "WHICH MEANS"}
+ ]
+}
