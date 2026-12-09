@@ -139,16 +139,24 @@ jobs:
         with: { python-version: '3.12' }
       - uses: actions/download-artifact@v4
         with: { name: prep, path: . }
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v4        # same paths as the save in prep, or the cache never matches
         with:
-          path: ~/blender
+          path: |
+            ~/blender
+            ~/rhubarb
+            ~/.faceless-shorts
           key: ${{ env.TOOLS_KEY }}
       - name: System packages
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libxi6 libxkbcommon0 libxxf86vm1 \
             libxfixes3 libxrender1 libsm6 libxkbcommon-x11-0 libwayland-client0 libdecor-0-0 > /dev/null
-          if [ ! -x "$BLENDER" ]; then mkdir -p ~/blender && curl -sSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C ~/blender; fi
+          for i in 1 2 3 4 5; do
+            [ -x "$BLENDER" ] && break
+            sleep $((RANDOM % 30)); rm -rf ~/blender; mkdir -p ~/blender
+            curl -sSL --retry 5 -o /tmp/b.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz && tar -xJf /tmp/b.tar.xz -C ~/blender
+          done
+          "$BLENDER" --version | head -1
       - name: Render frames ${{ matrix.frames }}
         run: xvfb-run -a -s "-screen 0 1280x1024x24" python run_job.py --stage render --job "${{ needs.prep.outputs.job }}" --frames "${{ matrix.frames }}" ${{ needs.prep.outputs.local }}
       - uses: actions/upload-artifact@v4
