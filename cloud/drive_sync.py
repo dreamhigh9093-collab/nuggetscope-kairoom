@@ -18,7 +18,7 @@ _tok = None
 def token():
     global _tok
     if _tok: return _tok
-    t = json.loads(os.environ['GDRIVE_TOKEN'])
+    t = json.loads(os.environ['GDRIVE_TOKEN'].strip().lstrip('﻿'))
     body = urllib.parse.urlencode(dict(client_id=t['client_id'], client_secret=t['client_secret'],
                                        refresh_token=t['refresh_token'], grant_type='refresh_token')).encode()
     _tok = json.load(urllib.request.urlopen('https://oauth2.googleapis.com/token', body, timeout=60))['access_token']
