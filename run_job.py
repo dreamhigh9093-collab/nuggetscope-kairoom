@@ -60,20 +60,43 @@ class Run:
         if r.returncode not in ok: raise RuntimeError(f'{step} failed (exit {r.returncode}): {out[-1500:]}')
         return out
 
-    def go(self):
-        if self.P.exists(): shutil.rmtree(self.P, ignore_errors=True)
-        (self.P / 'frames').mkdir(parents=True); (self.P / 'review').mkdir(); (self.P / 'renders').mkdir()
-        self.log = open(self.P / 'run.log', 'a', encoding='utf-8'); t0 = time.time(); self.step = 'start'
+    def nframes(self):
+        sys.path.insert(0, str(ENGINE)); from anchors import Timeline
+        TL = Timeline(json.load(open(self.P / 'data' / 'lines.json')), json.load(open(self.P / 'data' / 'words.json')))
+        return int(TL.DUR * 30)                                   # same as scene.py NF
+
+    def go(self, stage='all', chunks=16):
+        """stage all = everything (laptop). GitHub splits it: prep (voice, lip sync, cards) -> render (one frame range
+        per machine, in parallel) -> finish (captions, sound, encode, upload, status)."""
+        if stage in ('all', 'prep'):
+            if self.P.exists(): shutil.rmtree(self.P, ignore_errors=True)
+            (self.P / 'frames').mkdir(parents=True); (self.P / 'review').mkdir(); (self.P / 'renders').mkdir()
+        for d in ('frames', 'review', 'renders'): (self.P / d).mkdir(parents=True, exist_ok=True)
+        self.log = open(self.P / ('run.log' if stage != 'render' else f'render_{self.frames}.log'), 'a', encoding='utf-8')
+        t0 = time.time(); self.step = 'start'
         try:
-            self.status('rendering', started=now())
-            (self.P / 'script.json').write_text(json.dumps(self.S, indent=1, ensure_ascii=False), encoding='utf-8')
-            self.sh('check job', [PY, ENGINE / 'validate.py', self.P])
-            self.sh('voice', [PY, TOOLS / 'voice.py', self.P])
-            self.sh('lip sync', [PY, TOOLS / 'timing_prep.py', self.P], env={'RHUBARB': str(RHUBARB)} if RHUBARB.exists() else None)
-            self.sh('check timing', [PY, ENGINE / 'validate.py', self.P, '--post'])
-            self.sh('cards', [PY, ENGINE / 'cards.py', self.P])
-            self.sh('render 3D', [BLENDER, '-b', '--factory-startup', *BLENDER_ARGS, '-P', ENGINE / 'scene.py', '--', self.P, self.res, self.frames])
+            if stage in ('all', 'prep'):
+                self.status('rendering', started=now())
+                (self.P / 'script.json').write_text(json.dumps(self.S, indent=1, ensure_ascii=False), encoding='utf-8')
+                self.sh('check job', [PY, ENGINE / 'validate.py', self.P])
+                self.sh('voice', [PY, TOOLS / 'voice.py', self.P])
+                self.sh('lip sync', [PY, TOOLS / 'timing_prep.py', self.P], env={'RHUBARB': str(RHUBARB)} if RHUBARB.exists() else None)
+                self.sh('check timing', [PY, ENGINE / 'validate.py', self.P, '--post'])
+                self.sh('cards', [PY, ENGINE / 'cards.py', self.P])
+                if stage == 'prep':
+                    nf = self.nframes(); k = -(-nf // chunks)
+                    plan = [f'{a}-{min(a + k, nf) - 1}' for a in range(0, nf, k)]
+                    (self.P / 'chunks.json').write_text(json.dumps(plan)); self.say(f'{nf} frames in {len(plan)} chunks: {plan}')
+                    if os.environ.get('GITHUB_OUTPUT'):
+                        with open(os.environ['GITHUB_OUTPUT'], 'a') as g: g.write(f'chunks={json.dumps(plan)}\nworkdir={self.P}\n')
+                    return
+            if stage in ('all', 'render'):
+                self.sh('render 3D', [BLENDER, '-b', '--factory-startup', *BLENDER_ARGS, '-P', ENGINE / 'scene.py', '--', self.P, self.res, self.frames])
+                if stage == 'render': return
             nfr = len(glob.glob(str(self.P / 'frames' / '*.jpg')))
+            if stage == 'finish':
+                want = self.nframes()
+                if nfr != want: raise RuntimeError(f'render 3D: only {nfr} of {want} frames came back from the render machines')
             if nfr < 30: raise RuntimeError(f'render 3D produced only {nfr} frames')
             self.sh('captions', [PY, ENGINE / 'subs.py', self.P])
             self.sh('sound', [PY, TOOLS / 'mix.py', self.P])
@@ -95,6 +118,7 @@ class Run:
             self.status('failed' if problems else 'rendered', **out)
         except Exception as ex:
             self.say(traceback.format_exc())
+            if stage == 'render': raise                                  # the finish stage reports it
             self.status('failed', step=self.step, error=str(ex)[-1800:], log=str(self.P / 'run.log'))
         finally:
             self.log.close()
@@ -130,7 +154,14 @@ def pick_job():
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('--job'); ap.add_argument('--res', default='1.0')
-    ap.add_argument('--frames', default='all'); ap.add_argument('--local', action='store_true'); a = ap.parse_args()
+    ap.add_argument('--frames', default='all'); ap.add_argument('--local', action='store_true')
+    ap.add_argument('--stage', default='all', choices=['all', 'prep', 'render', 'finish']); ap.add_argument('--chunks', type=int, default=16)
+    a = ap.parse_args()
+    if a.stage != 'all':                                                 # GitHub stages: no lock, no picking
+        r = Run(a.job, a.res, a.frames, a.local or bool(a.job and not str(Path(a.job).resolve()).startswith(str(JOBS))))
+        r.go(a.stage, a.chunks)
+        st = (r.P / 'status.json') if r.local else r.status_file
+        sys.exit(1 if a.stage != 'render' and st.exists() and '"state": "failed"' in st.read_text(encoding='utf-8') else 0)
     lock = WORK / 'runner.lock'; WORK.mkdir(exist_ok=True)
     if lock.exists() and time.time() - lock.stat().st_mtime < STALE_H * 3600: print('another run is busy'); sys.exit(0)
     backup_after = int(os.environ.get('NS_BACKUP_AFTER', '11' if HOST != 'github' else '0'))
