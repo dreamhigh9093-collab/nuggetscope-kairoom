@@ -1,0 +1,7 @@
+work/
+__pycache__/
+*.pyc
+cloud/.secrets/
+*.token.json
+token*.json
+client_secret*.json
