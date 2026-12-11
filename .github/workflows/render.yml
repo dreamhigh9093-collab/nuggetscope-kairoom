@@ -2,7 +2,7 @@
 # 08:20 IST the cloud morning task writes nuggetscope_job_<date>.json to Drive.
 # prep: pulls it, makes voice, lip sync and cards, splits the frames into 16 chunks.
 # render: 16 machines render one chunk each at the same time (Blender EEVEE on CPU, ~55 s a frame, ~30 min).
-# finish: joins the frames, adds captions and sound, encodes under 3 MB and puts
+# finish: joins the frames, adds captions and sound, encodes under 4.9 MB and puts
 #         nuggetscope_v5_<date>.mp4 + _sheet.jpg + .status.json back in the Drive folder.
 # 18:43 IST the cloud evening task publishes it (or makes the v4 backup video if nothing is rendered).
 name: Render Kai's Room
