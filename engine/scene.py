@@ -286,7 +286,7 @@ def compose(li):
     tod = sh.get('tod', TODS[li % 3])
     if spot == 'bed':
         return dict(tod=tod, cam=dict(pos=(3.25, -7.2, 3.7), look=(3.25, 1.4, 1.65), lens=24.0), place=(.8, BY - .05, 1.37, 90, 0, .94),
-                    bed=True, pbase=(1.6, .5, 2.65), head=(BX + 1.25, BY - .2, 2.15))
+                    bed=True, pbase=(2.2, .5, 2.45), head=(BX + 1.25, BY - .2, 2.15))   # props inside the frame (x 1.6 cut the sign off)
     if props and cv in ('medium', 'close'): cv = 'wide'
     kx = SPOT.get(spot, -1.0)
     # with props: Kai left of centre, props right of centre but inside the safe area (YouTube buttons cover x > 910 px)
