@@ -41,7 +41,7 @@ class Run:
         else:
             self.status_file.write_text(json.dumps(d, indent=1), encoding='utf-8')
             if os.environ.get('NS_PUSH'):                       # GitHub run: send results + status to Drive right away
-                files = [JOBS / kw[k] for k in ('mp4', 'sheet') if state == 'rendered' and kw.get(k)] + [self.status_file]
+                files = [JOBS / kw[k] for k in ('mp4', 'sheet', 'thumb') if state == 'rendered' and kw.get(k)] + [self.status_file]
                 try: subprocess.run([PY, HERE / 'cloud' / 'drive_sync.py', 'push', *map(str, files)], check=True, timeout=600)
                 except Exception as ex: self.say(f'Drive push failed: {ex}'); raise
         self.say(f'STATUS {state} {kw if kw else ""}')
@@ -106,6 +106,10 @@ class Run:
             picks = '+'.join(f'eq(n\\,{int(n * k / 6)})' for k in range(6))
             self.sh('contact sheet', ['ffmpeg', '-v', 'error', '-y', '-i', mp4, '-vf', f"select='{picks}',scale=270:-1,tile=6x1",
                                       '-frames:v', '1', '-fps_mode', 'vfr', sheet])
+            thumb = None
+            try:                                                      # a thumbnail problem never blocks the video
+                self.sh('thumbnail', [PY, ENGINE / 'thumb.py', self.P]); thumb = self.P / 'review' / 'thumb.jpg'
+            except Exception as ex: self.say(f'thumbnail skipped: {ex}')
             size = mp4.stat().st_size
             problems = self.qa()
             if not 12 <= dur <= 19.5: problems.append(f'duration {dur:.1f}s')
@@ -115,6 +119,8 @@ class Run:
             if not self.local:
                 shutil.copy2(mp4, JOBS / f'nuggetscope_v5_{self.id}.mp4'); shutil.copy2(sheet, JOBS / f'nuggetscope_v5_{self.id}_sheet.jpg')
                 out.update(mp4=f'nuggetscope_v5_{self.id}.mp4', sheet=f'nuggetscope_v5_{self.id}_sheet.jpg')
+                if thumb and thumb.exists():
+                    shutil.copy2(thumb, JOBS / f'nuggetscope_v5_{self.id}_thumb.jpg'); out['thumb'] = f'nuggetscope_v5_{self.id}_thumb.jpg'
             self.status('failed' if problems else 'rendered', **out)
         except Exception as ex:
             self.say(traceback.format_exc())
