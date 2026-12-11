@@ -1,7 +1,7 @@
 # Kai's Room — NuggetScope v5 renderer
 
 Turns a daily job file (script + shots, see `JOB_FORMAT.md`) into a 9:16 YouTube Short of Kai, a 3D presenter in his room:
-Kokoro voice, Rhubarb lip sync, Blender EEVEE render, captions, synthesized music/SFX, under 3 MB. Everything is free.
+Kokoro voice, Rhubarb lip sync, Blender EEVEE render, captions, synthesized music/SFX, under 4.9 MB (best quality that fits Make Free's 5 MB limit). Everything is free.
 
 ## Daily flow (no laptop needed)
 | IST | where | what |
