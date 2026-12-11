@@ -1,7 +1,7 @@
 """Kai's Room laptop runner (NuggetScope v5).
 The cloud morning task writes  G:/My Drive/nuggetscope_jobs/nuggetscope_job_<YYYY-MM-DD>.json  (see JOB_FORMAT.md).
 This script (run by Windows Task Scheduler every 30 min) picks up a new job, makes voice + lip sync, renders Kai's Room in
-Blender, adds captions and sound, encodes under 3 MB, makes a QA contact sheet and puts the results back in the same Drive folder:
+Blender, adds captions and sound, encodes under 4.9 MB (Make Free file limit), makes a QA contact sheet and puts the results back in the same Drive folder:
   nuggetscope_v5_<id>.mp4, nuggetscope_v5_<id>_sheet.jpg, nuggetscope_job_<id>.status.json  (state: rendering|rendered|failed)
 The cloud publish task uploads the mp4 (Make) once the status says "rendered"; if it isn't there in time it makes a v4 video.
 
@@ -19,7 +19,7 @@ PY = sys.executable.replace('pythonw.exe', 'python.exe')
 RHUBARB = HERE.parent / 'tools' / 'rhubarb' / 'Rhubarb-Lip-Sync-1.14.0-Windows' / 'rhubarb.exe'
 BLENDER_ARGS = os.environ.get('BLENDER_ARGS', '').split()          # Linux/GitHub: --gpu-backend opengl
 HOST = os.environ.get('NS_HOST') or os.environ.get('COMPUTERNAME', '')
-MAX_BYTES = 3_000_000
+MAX_BYTES = 4_900_000        # Make Free plan accepts files up to 5,242,880 bytes; keep a margin
 STALE_H = 3
 
 
@@ -125,10 +125,11 @@ class Run:
 
     def encode(self):
         mp4 = self.P / 'renders' / 'final.mp4'
-        for crf in (28, 31, 34, 37):
+        # Best quality that fits: start at CRF 22 (was 28, which landed at ~1.8 MB and smeared detail), step up only if needed.
+        for crf in (22, 24, 26, 28, 31, 34):
             self.sh(f'encode crf {crf}', ['ffmpeg', '-v', 'error', '-y', '-framerate', '30', '-start_number', '0', '-i', 'frames/%04d.jpg',
                      '-i', 'data/mix.wav', '-vf', f'subtitles=data/subs.ass:fontsdir={os.path.relpath(HERE / "fonts", self.P).replace(os.sep, "/")},format=yuv420p',
-                     '-c:v', 'libx264', '-preset', 'slow', '-crf', str(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k',
+                     '-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', str(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k',
                      '-shortest', '-movflags', '+faststart', 'renders/final.mp4'])
             if mp4.stat().st_size <= MAX_BYTES: break
         return mp4
