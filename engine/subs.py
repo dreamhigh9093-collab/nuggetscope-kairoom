@@ -38,20 +38,21 @@ for li, ln in enumerate(S['lines']):
     for j, (g, s, e) in enumerate(items):
         end = items[j + 1][1] if j + 1 < len(items) else min(e + .35, CUT[li + 1])
         txt = ' '.join((r'{\c' + ASSCOL['yellow'] + '}' + w[1:] + r'{\c&H00FFFFFF&}') if w.startswith('*') else w for w in g.split())
-        ev.append(f'Dialogue: 2,{ts(s)},{ts(end)},Cap,,0,0,0,,{{\\pos(540,1330)\\fscx80\\fscy80\\t(0,90,\\fscx100\\fscy100)}}{txt}')
+        ev.append(f'Dialogue: 2,{ts(s)},{ts(end)},Cap,,0,0,0,,{{\\pos(540,1450)\\fscx80\\fscy80\\t(0,90,\\fscx100\\fscy100)}}{txt}')
 
 def two_lines(s):
     s = s.upper().replace('|', r'\N')
     if r'\N' in s or len(s) <= 14: return s
     w = s.split(); best = min(range(1, len(w)), key=lambda i: abs(len(' '.join(w[:i])) - len(' '.join(w[i:]))))
     return ' '.join(w[:best]) + r'\N' + ' '.join(w[best:])
-def tag(s, e, text, y=230, col='white', x=540, style='Tag', pop=True):
+def tag(s, e, text, y=230, col='white', x=540, style='Tag', pop=True, fs=None):
     anim = r'\fscx70\fscy70\t(0,120,\fscx100\fscy100)' if pop else ''
-    ev.append(f'Dialogue: 3,{ts(s)},{ts(e)},{style},,0,0,0,,{{\\pos({x},{y})\\c{ASSCOL.get(col, col)}{anim}}}{text}')
+    size = rf'\fs{fs}' if fs else ''
+    ev.append(f'Dialogue: 3,{ts(s)},{ts(e)},{style},,0,0,0,,{{\\pos({x},{y})\\c{ASSCOL.get(col, col)}{size}{anim}}}{text}')
 
-# hook text already on frame 0 (no pop); comment question in gold on the loop shot, same place
-tag(0, CUT[1], two_lines(S['hook_tag']), pop=False)
-tag(CUT[NL - 1], DUR + 1, two_lines(S['comment_question']), col='gold', pop=False)
+# hook text already on frame 0 (no pop), big enough to read at feed size; comment question in gold on the loop shot, same place
+tag(0, CUT[1], two_lines(S['hook_tag']), y=235, pop=False, fs=112)
+tag(CUT[NL - 1], DUR + 1, two_lines(S['comment_question']), y=235, col='gold', pop=False, fs=100)
 for li, ln in enumerate(S['lines']):
     for tg in ln.get('tags', []):
         s = TL.at(tg.get('at', 'L'), li); e = TL.at(tg['until'], li) if tg.get('until') else CUT[li + 1]
