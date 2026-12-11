@@ -107,7 +107,7 @@ class Run:
             self.sh('contact sheet', ['ffmpeg', '-v', 'error', '-y', '-i', mp4, '-vf', f"select='{picks}',scale=270:-1,tile=6x1",
                                       '-frames:v', '1', '-fps_mode', 'vfr', sheet])
             size = mp4.stat().st_size
-            problems = []
+            problems = self.qa()
             if not 12 <= dur <= 19.5: problems.append(f'duration {dur:.1f}s')
             if size > MAX_BYTES: problems.append(f'size {size}')
             out = dict(mp4=mp4.name, bytes=size, seconds=round(dur, 2), frames=nfr, minutes=round((time.time() - t0) / 60, 1),
@@ -122,6 +122,34 @@ class Run:
             self.status('failed', step=self.step, error=str(ex)[-1800:], log=str(self.P / 'run.log'))
         finally:
             self.log.close()
+
+    def qa(self):
+        """Automatic checks of what was rendered, so nobody has to eyeball the contact sheet (the cloud publish task
+        cannot open it). Any problem marks the render failed, and the publish task does not publish failed renders."""
+        import wave
+        import numpy as np
+        from PIL import Image
+        self.step = 'quality check'; problems = []
+        frames = sorted(glob.glob(str(self.P / 'frames' / '*.jpg')))
+        small, blank = [], []
+        for i, f in enumerate(frames[::2]):                           # every 2nd frame, decoded small (fast)
+            im = Image.open(f); im.draft('L', (135, 240)); a = np.asarray(im.convert('L').resize((90, 160)), dtype=np.float32)
+            small.append(a)
+            if a.mean() < 18 or a.std() < 6: blank.append(i * 2)       # black, white-out or flat colour
+        if blank: problems.append(f'{len(blank)} blank/black frames (first at frame {blank[0]})')
+        run = longest = 0                                             # frozen picture: Kai always moves (bob, blink, talk)
+        for a, b in zip(small, small[1:]):
+            run = run + 1 if float(np.abs(a - b).mean()) < .05 else 0; longest = max(longest, run)
+        if longest * 2 >= 45: problems.append(f'picture frozen for {longest * 2 / 30:.1f}s')
+        try:
+            with wave.open(str(self.P / 'data' / 'mix.wav')) as w:
+                pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32)
+            if pcm.size == 0 or float(np.sqrt((pcm ** 2).mean())) < 150: problems.append('soundtrack is silent')
+        except Exception as ex: problems.append(f'soundtrack unreadable ({ex})')
+        ass = (self.P / 'data' / 'subs.ass').read_text(encoding='utf-8') if (self.P / 'data' / 'subs.ass').exists() else ''
+        if ass.count(',Cap,') < 3: problems.append('captions missing')
+        self.say(f'quality check: {len(frames)} frames, longest still run {longest * 2} frames, problems: {problems or "none"}')
+        return problems
 
     def encode(self):
         mp4 = self.P / 'renders' / 'final.mp4'
