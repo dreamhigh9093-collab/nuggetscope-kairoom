@@ -4,7 +4,7 @@ The cloud morning task writes ONE job file a day to the Drive folder **nuggetsco
 named `nuggetscope_job_<YYYY-MM-DD>.json` (IST date).
 GitHub Actions (or the owner's laptop, as backup) renders it in Blender (3D Kai in his room) and puts back:
 
-- `nuggetscope_v5_<date>.mp4`: the finished Short, under 3 MB
+- `nuggetscope_v5_<date>.mp4`: the finished Short, under 4.9 MB (Make Free accepts up to 5 MB)
 - `nuggetscope_v5_<date>_sheet.jpg`: 6 frames, for checking
 - `nuggetscope_job_<date>.status.json`: `state` is `rendering`, `rendered` or `failed` (with `step` and `error`)
 
@@ -112,16 +112,16 @@ Times are tied to the words of the **same line**:
     - `slot`: `low`, `mid` or `high`.
     - `size`: about 0.8-1.3.
     - `dx`: about -0.5 to 0.5.
-  - **`card`:** dark panel with `emoji`, big `text` (max 10 chars, like "1 CM", "STOP", "8 HRS") and an optional `sub` line, plus `color`.
-  - **`icon`:** a big emoji in a white bubble, like a floating 🍿 or 👃. `color` sets the bubble's rim (default teal).
+  - **`card`:** a printed paper sign on a wooden easel standing beside Kai, with `emoji`, big `text` (max 10 chars, like "1 CM", "STOP", "8 HRS") and an optional `sub` line, plus `color`.
+  - **`icon`:** a big emoji printed on a round sign on a pole, like 🍿 or 👃. `color` sets the printed rim (default teal).
   - **`orb`:** a coloured ball (planet, drop, cell), with an optional short `label`.
   - **`arrow`:** `dir` is `down`, `up`, `left` or `right`, plus `color`. Put it in slot `high` above a card or stack.
-  - **`stack`:** squishy column of blocks.
+  - **`stack`:** squishy column of blocks on a small side table.
     - `n` blocks (3-6), `color`.
     - `squish`: anchor where it squashes.
     - `grow`: anchor where it springs back.
     - `start`: 1 normal, 0.5 squashed.
-  - **`bars`:** 2-3 growing bars: `values` [numbers], `labels` [short words], `colors`.
+  - **`bars`:** 2-3 growing bars on a small side table: `values` [numbers], `labels` [short words], `colors`.
   - **colors:** `gold`, `red`, `blue`, `teal`, `green`, `white`, `pink`, `orange`, `purple`.
   - **Emoji:** use common, clearly drawn ones that match the fact. Never use money signs, flags or hand gestures that can offend.
 - **fx** (near Kai's head): `zzz`, `question` (?), `exclaim` (!), `sparkle`, each with `at` and an optional `until`.
@@ -147,6 +147,9 @@ Times are tied to the words of the **same line**:
 
 ## Good habits
 - **Line 1:** Kai is already moving at frame 0, with a pose change on the key word. Show the hook's object as a prop or icon.
+  The engine opens every video on a close-up of Kai already reacting (the strongest `emo` in line 1's acts: shocked, curious,
+  worried, excited, smug or deadpan, in that order) and cuts to line 1's own shot on its second act. So give line 1 a strong
+  emotion and put the second act on the hook's key word. The last line is framed like that opening, so the loop stays seamless.
 - **Proof line:** a `card` with the number, or `bars`.
 - **Punchline:** `beat: true`, emo `smug`, a `punch` on the key word, and `sparkle` if it's fun.
 - **Variety:** change tod, cam or spot on every cut, and use a different pose on every line.
