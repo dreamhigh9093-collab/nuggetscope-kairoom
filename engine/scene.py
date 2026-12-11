@@ -61,13 +61,16 @@ def mat(name, col, rough=.55, emit=0.0, spec=.3):
     if emit: b.inputs['Emission Color'].default_value = (*col, 1); b.inputs['Emission Strength'].default_value = emit
     return m
 
-def img_mat(name, path, emit=1.0):
+def img_mat(name, path, emit=.12):
+    # printed paper lit by the room (a little emission only keeps it readable at night); dithered alpha so it casts shadows
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
     tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = bpy.data.images.load(path)
     nt.links.new(tx.outputs['Color'], b.inputs['Base Color']); nt.links.new(tx.outputs['Color'], b.inputs['Emission Color'])
     nt.links.new(tx.outputs['Alpha'], b.inputs['Alpha']); b.inputs['Emission Strength'].default_value = emit
-    b.inputs['Roughness'].default_value = .7
-    for attr, val in (('surface_render_method', 'BLENDED'), ('blend_method', 'BLEND')):
+    b.inputs['Roughness'].default_value = .82
+    try: b.inputs['Specular IOR Level'].default_value = .15
+    except Exception: pass
+    for attr, val in (('surface_render_method', 'DITHERED'), ('blend_method', 'HASHED')):
         try: setattr(m, attr, val); break
         except Exception: pass
     return m
@@ -113,6 +116,9 @@ def curve(pts, m, parent, loc, bevel=.024):
     for p, (x, y, z) in zip(sp.bezier_points, pts): p.co = (x, y, z); p.handle_left_type = p.handle_right_type = 'AUTO'
     o = bpy.data.objects.new('c', cu); sc.collection.objects.link(o); o.data.materials.append(m)
     o.parent = parent; o.location = loc; return o
+def rod(a, b, r, m, parent=None):   # a thin cylinder from point a to point b (legs, poles)
+    a, b = Vector(a), Vector(b); d = b - a
+    o = cyl(tuple((a + b) / 2), r, d.length, m, parent); o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return o
 FONT3D = None
 def text(s, loc, size, m, rot=(90, 0, 0), extrude=.02, parent=None):
     global FONT3D
@@ -140,6 +146,7 @@ PCOL = dict(gold=(1, .7, .1), red=(.9, .08, .05), blue=(.1, .4, 1), teal=(.03, .
             pink=(1, .3, .55), orange=(1, .42, .06), purple=(.5, .25, 1))
 _PM = {}
 def pmat(c, emit=.25):
+    emit *= .25    # props are lit by the room; strong self-glow made them look pasted on
     key = (c, emit)
     if key not in _PM: _PM[key] = mat('p_' + c + str(emit), PCOL.get(c, PCOL['gold']), .4, emit=emit)
     return _PM[key]
@@ -284,7 +291,7 @@ def compose(li):
     kx = SPOT.get(spot, -1.0)
     # with props: Kai left of centre, props right of centre but inside the safe area (YouTube buttons cover x > 910 px)
     if props: px, cx, turn, wl = kx + 1.5, kx + .85, sh.get('turn', 12), 22.0
-    else: px, cx, turn, wl = kx + 1.4, kx - .05, sh.get('turn', 6), 24.0
+    else: px, cx, turn, wl = kx + 1.4, kx - .05, sh.get('turn', 6), 26.0   # was 24: Kai fills more of the frame
     cams = {
         'wide': dict(pos=(cx, -6.3, 2.55), look=(cx, 0, 2.2), lens=wl),
         'medium': dict(pos=(kx, -6.0, 3.3), look=(kx, 0, 3.0), lens=30.0),
@@ -294,7 +301,23 @@ def compose(li):
     return dict(tod=tod, cam=cams.get(cv, cams['wide']), place=(kx, 0, 0, 0, turn, 1.0), bed=False,
                 pbase=(px, -.4, 0), head=(kx + .5, -.3, 3.85))
 COMP = [compose(i) for i in range(NL)]
-COMP[NL - 1] = dict(COMP[0])            # loop: the last shot is framed exactly like frame 0, so the replay is seamless
+
+# Opening: the Shorts feed shows frame 0 first, so every video opens on a close-up of Kai already reacting
+# (the hook line's strongest emotion), not the same wide idle shot every day. At the hook's first key word
+# (line 1's second act) it cuts to the shot the job asked for. The angle changes daily (picked from the title).
+OPEN_PRI = ('shocked', 'curious', 'worried', 'excited', 'smug', 'deadpan')
+OPEN_POSE = {'shocked': 'cringe', 'curious': 'think', 'worried': 'cringe', 'excited': 'idle', 'smug': 'hips', 'deadpan': 'hips'}
+_acts0 = SHOT[0].get('acts') or [{'pose': 'idle', 'emo': 'happy'}]
+_emos0 = [a.get('emo', 'happy') for a in _acts0]
+OPEN_EMO = next((e for e in OPEN_PRI if e in _emos0), 'curious')
+OPEN_POSE_ = OPEN_POSE[OPEN_EMO]
+_t2 = A(_acts0[1].get('at', 'L'), 0) if len(_acts0) > 1 else 1.2
+OPEN_T = clamp(_t2, .7, min(1.6, CUT[1] - .3))
+_kx0 = COMP[0]['place'][0]
+_side = (-.55, 0.0, .55)[sum(map(ord, S.get('title', ''))) % 3]
+OPEN = dict(COMP[0], bed=False, cam=dict(pos=(_kx0 + .15 + _side, -4.5, 3.62), look=(_kx0, 0, 3.4), lens=36.0))
+if COMP[0]['bed']: OPEN = dict(COMP[0])   # a sleeping-Kai opening keeps the bed shot
+COMP[NL - 1] = dict(OPEN)               # loop: the last shot is framed exactly like frame 0, so the replay is seamless
 
 # ---------------------------------------------------------------- acting
 POSE = {
@@ -327,6 +350,9 @@ for li in range(NL):
         t = CUT[li] - 1.0 if k == 0 else A(a.get('at', 'L'), li)
         out.append((t, a.get('pose', 'idle'), a.get('emo', 'happy'), a.get('look', 'cam')))
     ACT.append(sorted(out, key=lambda x: x[0]))
+if not COMP[0]['bed']:
+    ACT[0][0] = (ACT[0][0][0], OPEN_POSE_, OPEN_EMO, 'cam')          # frame 0 already reacting
+    ACT[NL - 1] = [(CUT[NL - 1] - 1.0, OPEN_POSE_, OPEN_EMO, 'cam')]  # loop shot ends exactly like frame 0
 
 def vec(p, k): return p.get(k, (0, 0, 0))
 def pose_at(t, si):
@@ -367,21 +393,54 @@ class Prop:
         self.root = empty(f'prop{li}_{pi}', tuple(self.loc)); self.build(li, pi)
     def default_z(self): return SLOTZ['mid']
     def build(self, li, pi): pass
+    grounded = False   # True: stands on the floor (easel, pole, side table) instead of floating
+    def ground(self):
+        """Move the root down to the floor; returns the old height in root space (where the object's top part goes)."""
+        h = self.loc.z / self.size; self.loc = Vector((self.loc.x, self.loc.y, 0.0)); self.root.location = self.loc
+        cx, cy, _ = COMP[self.li]['cam']['pos']   # turn a little toward the camera, like a sign set up for it
+        self.yaw = -.6 * math.degrees(math.atan2(self.loc.x - cx, max(.5, self.loc.y - cy)))
+        return h
     def vis(self, t):  # 0..1 pop-in, shrink-out
         return eob((t - self.t0) / .3) * (1 - ease((t - self.t1) / .15))
     def frame(self, t, si):
         s = self.vis(t) if si == self.li and t >= self.t0 else 0.0
         self.root.scale = (s * self.size,) * 3
-        self.root.location = self.loc + Vector((0, 0, .04 * math.sin(t * 2.4 + self.li)))
-        self.root.rotation_euler = deg((0, 0, 5 * math.sin(t * 1.3 + self.li)))
+        if self.grounded:   # stands still on the floor; one small wobble as it lands
+            lt = max(0.0, t - self.t0 - .15); wob = 4 * math.sin(lt * 15) * math.exp(-lt * 6)
+            self.root.location = self.loc; self.root.rotation_euler = deg((wob, 0, self.yaw))
+        else:
+            self.root.location = self.loc + Vector((0, 0, .04 * math.sin(t * 2.4 + self.li)))
+            self.root.rotation_euler = deg((0, 0, 5 * math.sin(t * 1.3 + self.li)))
         self.anim(t); kf(self.root, 'scale', 'location', 'rotation_euler')
     def anim(self, t): pass
     def sfx(self): return [dict(t=self.t0, type='pop', gain=.55)]
 
+METAL = mat('metal', (.55, .56, .58), .35, spec=.6)
+def side_table(root, width, top, legs_to):
+    """Small wooden table in root space: top surface at z=top, legs down to z=legs_to (the floor)."""
+    box((0, 0, top - .05), (width, .8, .1), WOOD, root, bevel=.025)
+    for sx in (-1, 1):
+        for sy in (-1, 1): rod((sx * (width / 2 - .1), sy * .28, top - .08), (sx * (width / 2 - .08), sy * .3, legs_to), .04, WOOD, root)
+
 class Card(Prop):
+    # card: printed sign on a wooden easel; icon: round printed sign on a pole. Both stand on the floor.
+    grounded = True
     def build(self, li, pi):
-        w = 1.25 if self.p['type'] == 'card' else 1.1
-        plane((0, 0, 0), w, w, img_mat(f'card{li}_{pi}', f'{ROOT}/cards/card_{li}_{pi}.png'), self.root)
+        H = self.ground(); face = img_mat(f'card{li}_{pi}', f'{ROOT}/cards/card_{li}_{pi}.png')
+        if self.p['type'] == 'icon':
+            w = 1.1; r = w / 2
+            cyl((0, .03, H), r + .05, .06, CREAM, self.root, rot=(90, 0, 0))               # disc
+            plane((0, -.002, H), w, w, face, self.root)                                   # print on its front
+            rod((0, .07, H - r + .1), (0, .07, .03), .035, METAL, self.root)              # pole behind the disc
+            cyl((0, .07, .025), .24, .05, WOOD, self.root)                                # base on the floor
+        else:
+            w = 1.25; b = w + .14
+            box((0, .035, H), (b, .07, b), WOOD, self.root, bevel=.025)                   # board
+            plane((0, -.003, H), w, w, face, self.root)                                   # print on its front
+            zb = H - b / 2
+            box((0, -.04, zb - .025), (b * .9, .16, .05), WOOD, self.root, bevel=.015)    # ledge it rests on
+            for sx in (-1, 1): rod((sx * .4, .0, zb + .45), (sx * .62, -.15, 0), .035, WOOD, self.root)
+            rod((0, .08, H + .3), (0, .8, 0), .03, WOOD, self.root)                       # back leg
 
 class Orb(Prop):
     def build(self, li, pi):
@@ -404,12 +463,15 @@ class Arrow(Prop):
     def sfx(self): return [dict(t=self.t0, type='whoosh', gain=.4)]
 
 class Stack(Prop):
+    grounded = True
     def default_z(self): return 1.45
     def build(self, li, pi):
+        top = self.ground(); self.anchor = empty('stk', (0, 0, top), self.root)   # stack sits on a side table
+        side_table(self.root, 1.0, top - .12, 0)
         n = int(self.p.get('n', 4)); self.blocks, self.discs = [], []
         bm = mat(f'blk{li}{pi}', (.95, .9, .78), .5); dm = pmat(self.p.get('color', 'blue'), .25)
-        for k in range(n + 1): self.blocks.append(cyl((0, 0, 0), .34, .24, bm, self.root))
-        for k in range(n): self.discs.append(cyl((0, 0, 0), .3, .16, dm, self.root))
+        for k in range(n + 1): self.blocks.append(cyl((0, 0, 0), .34, .24, bm, self.anchor))
+        for k in range(n): self.discs.append(cyl((0, 0, 0), .3, .16, dm, self.anchor))
         self.ts = A(self.p['squish'], li) if self.p.get('squish') else None
         self.tg = A(self.p['grow'], li) if self.p.get('grow') else None
     def sq(self, t):
@@ -431,19 +493,20 @@ class Stack(Prop):
         return out
 
 class Bars(Prop):
+    grounded = True
     def default_z(self): return 1.4
     def build(self, li, pi):
+        top = self.ground(); self.anchor = empty('bars', (0, 0, top), self.root)   # chart stands on a side table
         vals = [float(v) for v in self.p['values']]; mx = max(vals) or 1; n = len(vals)
         self.h = [max(.08, 2.1 * v / mx) for v in vals]; self.bars, self.lbl = [], []
         cols = self.p.get('colors') or ['teal', 'gold', 'red'][:n]; labels = self.p.get('labels') or [''] * n
-        w, gap = .5, .22; x0 = -(n * w + (n - 1) * gap) / 2 + w / 2
-        box((0, 0, -.05), (n * w + (n - 1) * gap + .3, .7, .1), WOOD, self.root, bevel=.02)
+        w, gap = .4, .14; x0 = -(n * w + (n - 1) * gap) / 2 + w / 2
+        box((0, 0, -.05), (n * w + (n - 1) * gap + .3, .7, .1), WOOD, self.anchor, bevel=.02)
+        side_table(self.root, n * w + (n - 1) * gap + .25, top - .1, 0)
         for k in range(n):
             x = x0 + k * (w + gap)
-            self.bars.append(box((x, 0, 0), (w, .5, 1), pmat(cols[k % len(cols)], .15), self.root, bevel=0))
-            self.lbl.append(text(str(labels[k]), (x, -.3, 0), .26, INK, parent=self.root))
-    def frame(self, t, si):
-        super().frame(t, si); self.root.rotation_euler = (0, 0, 0); kf(self.root, 'rotation_euler')
+            self.bars.append(box((x, 0, 0), (w, .5, 1), pmat(cols[k % len(cols)], .15), self.anchor, bevel=0))
+            self.lbl.append(text(str(labels[k]), (x, -.3, 0), .26, INK, parent=self.anchor))
     def anim(self, t):
         for k, (b, l) in enumerate(zip(self.bars, self.lbl)):
             g = max(.001, eob((t - self.t0 - .25 - .18 * k) / .6)) * self.h[k]
@@ -484,13 +547,21 @@ FXS = [Fx(li, f) for li in range(NL) for f in SHOT[li].get('fx', [])]
 # ---------------------------------------------------------------- per-frame animation
 for f in range(NF):
     t = f / FPS; si = TL.shot_of(t); C = COMP[si]; sh = SHOT[si]; lt = t - CUT[si]
+    opening = si == 0 and t < OPEN_T
+    if opening: C = OPEN
     sc.frame_set(f); set_tod(C['tod'], f)
-    cm = C['cam']; lens = cm['lens']
-    if si not in (0, NL - 1): lens *= 1 + .08 * (1 - ease(lt / .3)); lens *= 1 + .04 * ease(lt / 2.5)
-    if si == 0: lens *= 1 + .05 * ease(lt / 1.8)
+    cm = C['cam']; lens = cm['lens']; pos = Vector(cm['pos']); look = Vector(cm['look'])
+    if opening or si == NL - 1:
+        if si == 0: lens *= 1 + .05 * ease(t / 1.8)        # gentle push on the hook; the loop shot holds still like frame 0
+    else:
+        s0 = OPEN_T if si == 0 else CUT[si]; st = t - s0
+        slen = max(1.0, min(CUT[si + 1], DUR) - s0)
+        lens *= 1 + .08 * (1 - ease(st / .3))                 # quick settle on each cut
+        k = ease(st / slen); side = 1 if si % 2 else -1          # slow dolly in + sideways drift over the whole shot (parallax)
+        pos = pos + (look - pos) * (.07 * k) + Vector((side * .12 * k, 0, .03 * k)); look = look + Vector((side * .05 * k, 0, 0))
     if sh.get('punch'): lens *= 1 + .07 * eob((t - A(sh['punch'], si)) / .3)
     cam_d.lens = lens; cam_d.keyframe_insert('lens', frame=f)
-    cam.location = cm['pos']; cam.rotation_euler = (Vector(cm['look']) - Vector(cm['pos'])).to_track_quat('-Z', 'Y').to_euler()
+    cam.location = pos; cam.rotation_euler = (look - pos).to_track_quat('-Z', 'Y').to_euler()
     kf(cam, 'location', 'rotation_euler')
     x, y, z, ry, rz, bs = C['place']; P = pose_at(t, si); bed = C['bed']
     vz = viseme(t); talking = vz != 'X'
