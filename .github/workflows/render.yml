@@ -9,8 +9,9 @@ name: Render Kai's Room
 
 on:
   schedule:
-    - cron: '0 3 * * *'     # 08:30 IST (GitHub often starts scheduled runs 5-30 min late)
-    - cron: '30 6 * * *'    # 12:00 IST second chance (does nothing if the first one rendered)
+    # GitHub delays or drops scheduled runs on small repos (10 Dec: the 08:30 run started 14 h late),
+    # so try every hour from 08:30 to 16:30 IST. A run with nothing to render ends in ~15 s.
+    - cron: '0 3-11 * * *'
   workflow_dispatch:
     inputs:
       job:
