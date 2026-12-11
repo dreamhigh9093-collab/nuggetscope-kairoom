@@ -36,10 +36,25 @@ def fit_font(d, text, maxw, start):
     return ImageFont.truetype(FONT, 30)
 
 
+# Props are real objects in Kai's room (scene.py puts this print on a wooden easel sign or a round sign on a pole and
+# lights it with the room), so the textures look like printed paper, not a glowing app screen.
+PAPER, INK = (246, 239, 224), (30, 34, 46)
+
+
+def paper(W, H):
+    im = Image.new('RGBA', (W, H), (*PAPER, 255))
+    grain = Image.effect_noise((W, H), 18).convert('L')                       # faint paper grain
+    shade = Image.new('RGBA', (W, H), (120, 100, 70, 255)); shade.putalpha(grain.point(lambda v: max(0, v - 118) // 6))
+    im.alpha_composite(shade); return im
+
+
+def darker(c, k=.72): return tuple(int(v * k) for v in c)
+
+
 def card(p, out):
-    W = H = 900; im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    W = H = 900; im = paper(W, H); d = ImageDraw.Draw(im)
     col = COL.get(p.get('color', 'gold'), COL['gold'])
-    d.rounded_rectangle((8, 8, W - 8, H - 8), radius=70, fill=(14, 26, 36, 255), outline=col, width=16)
+    d.rounded_rectangle((26, 26, W - 26, H - 26), radius=46, outline=col, width=18)    # printed colour frame
     text, sub, emo = p.get('text', ''), p.get('sub', ''), p.get('emoji', '')
     if emo:
         e = emoji_img(emo, 470 if not text else (360 if not sub else 330))
@@ -49,19 +64,22 @@ def card(p, out):
         y = 220 if sub else 300
     if text:
         f = fit_font(d, text, W - 120, 190 if not emo else 160)
-        tw = d.textlength(text, font=f); d.text(((W - tw) / 2, y), text, font=f, fill=col); y += f.size + 30
+        tw = d.textlength(text, font=f); d.text(((W - tw) / 2, y), text, font=f, fill=INK); y += f.size + 18
+        d.rounded_rectangle(((W - tw * .6) / 2, y, (W + tw * .6) / 2, y + 16), radius=8, fill=col); y += 40   # colour underline
     if sub:
         f = fit_font(d, sub, W - 140, 72)
-        tw = d.textlength(sub, font=f); d.text(((W - tw) / 2, y), sub, font=f, fill=(240, 240, 240))
-    im.save(out)
+        tw = d.textlength(sub, font=f); d.text(((W - tw) / 2, y), sub, font=f, fill=darker(col, .6))
+    im.convert('RGB').save(out)
 
 
 def icon(p, out):
-    # white bubble behind the emoji so it reads on any wall, window or lighting
+    # round printed sign (scene.py mounts it on a pole); outside the circle is transparent
     col = COL.get(p.get('color', 'teal'), COL['teal'])
-    im = Image.new('RGBA', (600, 600), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    d.ellipse((10, 10, 590, 590), fill=(255, 255, 255, 240), outline=col, width=14)
-    e = emoji_img(p['emoji'], 400); im.alpha_composite(e, ((600 - e.width) // 2, (600 - e.height) // 2)); im.save(out)
+    S = 600; disc = paper(S, S); d = ImageDraw.Draw(disc)
+    d.ellipse((22, 22, S - 22, S - 22), outline=col, width=22)
+    e = emoji_img(p['emoji'], 380); disc.alpha_composite(e, ((S - e.width) // 2, (S - e.height) // 2))
+    mask = Image.new('L', (S, S), 0); ImageDraw.Draw(mask).ellipse((4, 4, S - 4, S - 4), fill=255)
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); im.paste(disc, (0, 0), mask); im.save(out)
 
 
 def main(P):
